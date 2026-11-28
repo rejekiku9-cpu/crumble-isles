@@ -1,4 +1,5 @@
 # Crumble Isles
+Entry for make.fun bounty make-minecraft-01 - submitted by @srirejeki
 
 A voxel sandbox where the world is falling apart: every twelve seconds the rim of
 the floating island crumbles into the void. Mine blocks, build outward, bridge to
