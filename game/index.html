@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crumble Isles</title>
+<style>
+  :root {
+    --ink: #e8f2ff;
+    --dim: #9fb2c9;
+    --cyan: #7ef0ff;
+    --dusk: #2b3a55;
+    --panel: rgba(9, 15, 26, 0.62);
+    --edge: rgba(126, 240, 255, 0.28);
+  }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: linear-gradient(#0b1220 0%, #1b2740 38%, #33415f 62%, #7b5f6b 84%, #b98473 100%);
+    color: var(--ink);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .hidden { display: none !important; }
+
+  /* ---------- in-game HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    backdrop-filter: blur(4px);
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35);
+  }
+  #stats {
+    position: absolute; top: 16px; left: 16px;
+    min-width: 176px; padding: 10px 12px;
+    display: grid; gap: 7px;
+  }
+  .stat { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; letter-spacing: 0.08em; }
+  .stat .k { color: var(--dim); font-size: 10px; }
+  .stat #crystal-count { color: var(--cyan); font-weight: 700; font-size: 14px; }
+  #sel-swatch {
+    width: 13px; height: 13px; border-radius: 3px; display: inline-block;
+    border: 1px solid rgba(255, 255, 255, 0.45); margin-left: auto;
+  }
+  #sel-name { font-size: 12px; min-width: 72px; text-align: right; }
+
+  #crumble {
+    position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%);
+    width: min(440px, 62vw);
+  }
+  #crumble .crumble-label {
+    display: flex; justify-content: space-between;
+    font-size: 10px; letter-spacing: 0.18em; color: var(--dim);
+    margin-bottom: 5px;
+  }
+  #crumble-secs { color: var(--ink); }
+  #crumble .bar {
+    height: 10px; border-radius: 6px; overflow: hidden;
+    background: rgba(8, 12, 20, 0.75);
+    border: 1px solid var(--edge);
+    box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.6);
+  }
+  #crumble-fill {
+    height: 100%; width: 100%;
+    background: linear-gradient(90deg, #6cf3c4, #7ef0ff 55%, #ffb45c);
+    transition: width 90ms linear;
+  }
+  #crumble-fill.hot { background: linear-gradient(90deg, #ffb45c, #ff6a5c); }
+
+  #void-warning {
+    position: absolute; top: 74px; left: 50%; transform: translateX(-50%);
+    padding: 7px 14px; border-radius: 6px;
+    border: 1px solid rgba(255, 104, 92, 0.75);
+    background: rgba(58, 12, 12, 0.55);
+    color: #ffb2a6; font-size: 12px; letter-spacing: 0.22em;
+    opacity: 0; transition: opacity 140ms ease;
+  }
+  #void-warning.on { opacity: 1; animation: warnPulse 900ms ease-in-out infinite; }
+  @keyframes warnPulse { 0%, 100% { box-shadow: 0 0 0 rgba(255, 80, 60, 0); } 50% { box-shadow: 0 0 16px rgba(255, 80, 60, 0.5); } }
+
+  #crosshair {
+    position: absolute; left: 50%; top: 50%; width: 18px; height: 18px;
+    transform: translate(-50%, -50%); opacity: 0.85;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ""; position: absolute; background: #fff;
+    box-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
+  }
+  #crosshair::before { left: 8px; top: 0; width: 2px; height: 18px; }
+  #crosshair::after { top: 8px; left: 0; height: 2px; width: 18px; }
+
+  #hint {
+    position: absolute; left: 16px; bottom: 16px;
+    font-size: 10px; letter-spacing: 0.1em; color: var(--dim); opacity: 0.8;
+  }
+
+  #flash {
+    position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(circle at 50% 60%, rgba(255, 90, 60, 0) 35%, rgba(255, 70, 40, 0.42) 100%);
+    opacity: 0; transition: opacity 320ms ease;
+  }
+  #flash.on { opacity: 1; transition: opacity 60ms ease; }
+
+  #toast {
+    position: fixed; left: 50%; top: 32%; transform: translate(-50%, -50%) scale(0.9);
+    font-size: 28px; font-weight: 800; letter-spacing: 0.3em;
+    color: #ffd9a8; text-shadow: 0 2px 18px rgba(255, 110, 60, 0.8);
+    opacity: 0; pointer-events: none; transition: opacity 260ms ease, transform 260ms ease;
+  }
+  #toast.on { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+  /* ---------- screens ---------- */
+  .screen {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; text-align: center; padding: 24px;
+    background: radial-gradient(ellipse at 50% 35%, rgba(11, 18, 32, 0.55), rgba(6, 10, 18, 0.9) 75%);
+    backdrop-filter: blur(3px);
+  }
+  .screen h1 {
+    margin: 0; font-size: clamp(34px, 7vw, 64px); letter-spacing: 0.22em;
+    color: #f2f8ff; text-shadow: 0 0 26px rgba(126, 240, 255, 0.45), 0 4px 0 rgba(0, 0, 0, 0.35);
+  }
+  .screen h1 .accent { color: var(--cyan); }
+  .screen .tag { max-width: 620px; margin: 0; font-size: 13px; line-height: 1.7; color: var(--dim); }
+  .screen .controls {
+    display: grid; grid-template-columns: repeat(2, minmax(190px, 1fr));
+    gap: 6px 22px; margin-top: 6px; font-size: 12px; color: var(--ink);
+  }
+  .screen .controls b { color: var(--cyan); font-weight: 700; }
+  .screen button {
+    margin-top: 10px; padding: 13px 42px; cursor: pointer;
+    font: inherit; font-weight: 800; font-size: 15px; letter-spacing: 0.24em;
+    color: #06131a; background: linear-gradient(180deg, #b6fbff, #5fe4f5);
+    border: 0; border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(95, 228, 245, 0.35), inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+  }
+  .screen button:hover { filter: brightness(1.08); }
+  .screen .seed { margin: 4px 0 0; font-size: 10px; letter-spacing: 0.16em; color: var(--dim); }
+  .screen .press { margin: 6px 0 0; font-size: 11px; letter-spacing: 0.2em; color: var(--dim); }
+  #over-stats {
+    display: grid; grid-template-columns: auto auto; gap: 6px 26px;
+    margin-top: 6px; padding: 14px 22px;
+    border: 1px solid var(--edge); border-radius: 8px; background: var(--panel);
+    font-size: 13px;
+  }
+  #over-stats .k { color: var(--dim); text-align: left; letter-spacing: 0.1em; font-size: 11px; }
+  #over-stats .v { text-align: right; color: var(--cyan); font-weight: 700; }
+  #over-title.lost { text-shadow: 0 0 26px rgba(255, 110, 80, 0.55); }
+  #over-title.won { text-shadow: 0 0 30px rgba(126, 240, 255, 0.75); }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Crumble Isles: a voxel island sandbox whose rim crumbles into the void"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="stats" class="panel">
+    <div class="stat"><span class="k">CRYSTALS</span><span id="crystal-count">0 / 14</span></div>
+    <div class="stat"><span class="k">BLOCK</span><span id="sel-swatch"></span><span id="sel-name">Dirt</span></div>
+  </div>
+  <div id="crumble">
+    <div class="crumble-label"><span>NEXT CRUMBLE</span><span id="crumble-secs">12.0s</span></div>
+    <div class="bar"><div id="crumble-fill"></div></div>
+  </div>
+  <div id="void-warning">&#9888; VOID BELOW</div>
+  <div id="crosshair"></div>
+  <div id="hint">WASD MOVE &middot; SPACE JUMP &middot; LMB BREAK &middot; RMB PLACE &middot; 1&ndash;5 BLOCKS</div>
+</div>
+
+<div id="flash"></div>
+<div id="toast">CRUMBLE</div>
+
+<div id="title" class="screen">
+  <h1>CRUMBLE <span class="accent">ISLES</span></h1>
+  <p class="tag">A floating voxel world is coming apart. Every twelve seconds the rim gives way and falls
+    into the void. Bridge out to the six outer islets, mine all <b>14 glow crystals</b>, and do not step
+    into the dark.</p>
+  <div class="controls">
+    <div><b>WASD</b> &mdash; move</div>
+    <div><b>SPACE</b> &mdash; jump</div>
+    <div><b>MOUSE</b> &mdash; look (click to lock)</div>
+    <div><b>LMB / RMB</b> &mdash; break / place</div>
+    <div><b>1&ndash;5</b> &mdash; dirt, stone, wood, leaf, glowstone</div>
+    <div><b>ENTER</b> &mdash; restart a fresh world</div>
+  </div>
+  <button id="start-btn">START</button>
+  <p class="seed" id="title-seed"></p>
+</div>
+
+<div id="over" class="screen hidden">
+  <h1 id="over-title">YOU FELL</h1>
+  <p class="tag" id="over-sub"></p>
+  <div id="over-stats"></div>
+  <p class="press">PRESS ENTER FOR A NEW SEED</p>
+</div>
+
+<div id="pause" class="screen hidden">
+  <h1>PAUSED</h1>
+  <p class="tag">Click anywhere to put the mouse back in the world.</p>
+</div>
+
+<script src="./vendor/three.min.js"></script>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
